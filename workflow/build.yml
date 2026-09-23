@@ -1,0 +1,73 @@
+name: Build LocalTube APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'LocalTube_Project.zip'
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack project ZIP when used
+        shell: bash
+        run: |
+          set -euxo pipefail
+          if [ -f LocalTube_Project.zip ]; then
+            rm -rf _project
+            mkdir _project
+            unzip -q LocalTube_Project.zip -d _project
+            if [ -f _project/settings.gradle.kts ]; then
+              echo "PROJECT_DIR=_project" >> "$GITHUB_ENV"
+            elif [ "$(find _project -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1 ]; then
+              ROOT="$(find _project -mindepth 1 -maxdepth 1 -type d | head -1)"
+              echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+            else
+              echo "Не найден settings.gradle.kts внутри LocalTube_Project.zip"
+              exit 1
+            fi
+          else
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalTube-v0.2-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
