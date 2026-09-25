@@ -1,4 +1,4 @@
-name: Build LocalTube v4
+name: Build LocalTube v5
 
 on:
   workflow_dispatch:
@@ -25,21 +25,21 @@ jobs:
           echo "=== Repository files ==="
           ls -lah
 
-          if [ ! -f "LocalTube_Project_v4.zip" ]; then
-            echo "ERROR: LocalTube_Project_v4.zip not found!"
+          if [ ! -f "LocalTube_Project_v5.zip" ]; then
+            echo "ERROR: LocalTube_Project_v5.zip not found!"
             exit 1
           fi
 
-          unzip -t LocalTube_Project_v4.zip
+          unzip -t LocalTube_Project_v5.zip
 
       - name: Unpack project
         run: |
           rm -rf LocalTubeBuild
           mkdir -p LocalTubeBuild
-          unzip -q LocalTube_Project_v4.zip -d LocalTubeBuild
+          unzip -q LocalTube_Project_v5.zip -d LocalTubeBuild
 
           echo "=== Extracted files ==="
-          find LocalTubeBuild -maxdepth 4 -type f | sort | head -150
+          find LocalTubeBuild -maxdepth 5 -type f | sort | head -200
 
       - name: Find Android project root
         id: project
@@ -72,6 +72,8 @@ jobs:
             exit 1
           fi
 
+          echo "Using Android SDK: $SDK"
+
           if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
           else
@@ -100,23 +102,24 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Show build environment
+      - name: Show versions
         run: |
           java -version
           gradle --version
 
       - name: Clean project
         working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle clean --stacktrace
+        run: |
+          gradle clean --stacktrace
 
-      - name: Build LocalTube v4 APK
+      - name: Build LocalTube v5 Debug APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
           gradle assembleDebug \
             --stacktrace \
             --warning-mode all
 
-      - name: Verify APK
+      - name: Verify generated APK
         shell: bash
         run: |
           APK=$(find LocalTubeBuild \
@@ -134,14 +137,16 @@ jobs:
             exit 1
           fi
 
-          echo "=== LOCALTUBE V4 APK CREATED ==="
+          echo "=================================="
+          echo "LOCALTUBE V5 APK CREATED SUCCESSFULLY"
+          echo "=================================="
           echo "$APK"
           ls -lh "$APK"
 
-      - name: Upload LocalTube v4 APK
+      - name: Upload LocalTube v5 APK
         uses: actions/upload-artifact@v4
         with:
-          name: LocalTube-v4-APK
+          name: LocalTube-v5-APK
           path: LocalTubeBuild/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
