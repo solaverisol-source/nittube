@@ -1,0 +1,52 @@
+name: Build LocalTube v5
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Check and unpack project
+        run: |
+          test -f LocalTube_Project_v5.zip
+          unzip -t LocalTube_Project_v5.zip
+          rm -rf LocalTubeBuild && mkdir LocalTubeBuild
+          unzip -q LocalTube_Project_v5.zip -d LocalTubeBuild
+      - name: Find project
+        id: p
+        run: |
+          S=$(find LocalTubeBuild -name settings.gradle -o -name settings.gradle.kts | head -1)
+          test -n "$S"
+          echo "dir=$(dirname "$S")" >> "$GITHUB_OUTPUT"
+      - name: Install Android SDK packages
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SM=$(find "$SDK/cmdline-tools" -type f -name sdkmanager | head -1)
+          test -n "$SM"
+          yes | "$SM" --licenses >/dev/null || true
+          "$SM" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Clean
+        working-directory: ${{ steps.p.outputs.dir }}
+        run: gradle clean --stacktrace
+      - name: Build Debug APK
+        working-directory: ${{ steps.p.outputs.dir }}
+        run: gradle assembleDebug --stacktrace --warning-mode all
+      - name: Verify APK
+        run: |
+          APK=$(find LocalTubeBuild -path '*/build/outputs/apk/debug/*.apk' -type f | head -1)
+          test -s "$APK"
+          ls -lh "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalTube-v5-APK
+          path: LocalTubeBuild/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
