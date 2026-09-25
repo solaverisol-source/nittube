@@ -1,4 +1,4 @@
-name: Build LocalTube APK
+name: Build LocalTube v3
 
 on:
   workflow_dispatch:
@@ -14,60 +14,137 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Check project ZIP
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          echo "=== Repository files ==="
+          ls -lah
 
-      - name: Unpack LocalTube project
+          if [ ! -f "LocalTube_Project_v3.zip" ]; then
+            echo "ERROR: LocalTube_Project_v3.zip not found!"
+            exit 1
+          fi
+
+          unzip -t LocalTube_Project_v3.zip
+
+      - name: Unpack project
         run: |
-          mkdir -p LocalTube
-          unzip -q LocalTube_Project_v2.zip -d LocalTube
-          echo "=== PROJECT CONTENTS ==="
-          find LocalTube -maxdepth 3 -type f | sort | head -100
+          rm -rf LocalTubeBuild
+          mkdir -p LocalTubeBuild
+          unzip -q LocalTube_Project_v3.zip -d LocalTubeBuild
 
-      - name: Find project root
+          echo "=== Extracted files ==="
+          find LocalTubeBuild -maxdepth 4 -type f | sort | head -150
+
+      - name: Find Android project root
         id: project
         shell: bash
         run: |
-          SETTINGS=$(find LocalTube -type f \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -1)
+          SETTINGS=$(find LocalTubeBuild -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
+            | head -1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle(.kts) not found"
+            echo "ERROR: settings.gradle/settings.gradle.kts not found"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "Project directory: $PROJECT_DIR"
+
+          echo "PROJECT ROOT: $PROJECT_DIR"
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Gradle
+      - name: Check Android SDK
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+
+          if [ -z "$SDK" ]; then
+            echo "ERROR: Android SDK environment variable is missing"
+            exit 1
+          fi
+
+          echo "Using SDK: $SDK"
+
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER=$(find "$SDK/cmdline-tools" \
+              -type f -name sdkmanager 2>/dev/null | head -1)
+          else
+            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
+          fi
+
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+
+      - name: Install required Android SDK
+        shell: bash
+        run: |
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
+          "$SDKMANAGER" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
+
+      - name: Show versions
+        run: |
+          java -version
+          gradle --version
+
+      - name: Clean project
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          gradle clean --stacktrace
 
       - name: Build Debug APK
         working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle assembleDebug --stacktrace
-
-      - name: Find APK
         run: |
-          echo "=== APK FILES ==="
-          find LocalTube -type f -name "*.apk" -print
+          gradle assembleDebug \
+            --stacktrace \
+            --warning-mode all
 
-      - name: Upload APK
+      - name: Verify APK
+        shell: bash
+        run: |
+          APK=$(find LocalTubeBuild \
+            -type f \
+            -path "*/build/outputs/apk/debug/*.apk" \
+            | head -1)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+
+          if [ ! -s "$APK" ]; then
+            echo "ERROR: APK exists but is empty"
+            exit 1
+          fi
+
+          echo "=== APK CREATED SUCCESSFULLY ==="
+          echo "$APK"
+          ls -lh "$APK"
+
+      - name: Upload LocalTube APK
         uses: actions/upload-artifact@v4
         with:
-          name: LocalTube-APK
-          path: |
-            LocalTube/**/build/outputs/apk/debug/*.apk
+          name: LocalTube-v3-APK
+          path: LocalTubeBuild/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
