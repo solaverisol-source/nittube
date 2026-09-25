@@ -1,4 +1,4 @@
-name: Build LocalTube v3
+name: Build LocalTube v4
 
 on:
   workflow_dispatch:
@@ -25,18 +25,18 @@ jobs:
           echo "=== Repository files ==="
           ls -lah
 
-          if [ ! -f "LocalTube_Project_v3.zip" ]; then
-            echo "ERROR: LocalTube_Project_v3.zip not found!"
+          if [ ! -f "LocalTube_Project_v4.zip" ]; then
+            echo "ERROR: LocalTube_Project_v4.zip not found!"
             exit 1
           fi
 
-          unzip -t LocalTube_Project_v3.zip
+          unzip -t LocalTube_Project_v4.zip
 
       - name: Unpack project
         run: |
           rm -rf LocalTubeBuild
           mkdir -p LocalTubeBuild
-          unzip -q LocalTube_Project_v3.zip -d LocalTubeBuild
+          unzip -q LocalTube_Project_v4.zip -d LocalTubeBuild
 
           echo "=== Extracted files ==="
           find LocalTubeBuild -maxdepth 4 -type f | sort | head -150
@@ -72,13 +72,11 @@ jobs:
             exit 1
           fi
 
-          echo "Using SDK: $SDK"
-
-          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          else
             SDKMANAGER=$(find "$SDK/cmdline-tools" \
               -type f -name sdkmanager 2>/dev/null | head -1)
-          else
-            SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
           fi
 
           if [ -z "$SDKMANAGER" ]; then
@@ -88,7 +86,7 @@ jobs:
 
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
 
-      - name: Install required Android SDK
+      - name: Install Android SDK 35
         shell: bash
         run: |
           yes | "$SDKMANAGER" --licenses >/dev/null || true
@@ -102,17 +100,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Show versions
+      - name: Show build environment
         run: |
           java -version
           gradle --version
 
       - name: Clean project
         working-directory: ${{ steps.project.outputs.dir }}
-        run: |
-          gradle clean --stacktrace
+        run: gradle clean --stacktrace
 
-      - name: Build Debug APK
+      - name: Build LocalTube v4 APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
           gradle assembleDebug \
@@ -137,14 +134,14 @@ jobs:
             exit 1
           fi
 
-          echo "=== APK CREATED SUCCESSFULLY ==="
+          echo "=== LOCALTUBE V4 APK CREATED ==="
           echo "$APK"
           ls -lh "$APK"
 
-      - name: Upload LocalTube APK
+      - name: Upload LocalTube v4 APK
         uses: actions/upload-artifact@v4
         with:
-          name: LocalTube-v3-APK
+          name: LocalTube-v4-APK
           path: LocalTubeBuild/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
